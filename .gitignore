@@ -1,0 +1,61 @@
+# ==========================================
+# Golang Binaries and Build Artifacts
+# ==========================================
+# Compiled binaries (executables)
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Linux/macOS compiled binaries (no extension)
+# Add your custom binary names if you use specific build outputs
+# e.g., /bin/
+dist/
+build/
+
+# Test binaries and coverage artifacts
+*.test
+*.out
+*.coverprofile
+coverage.*
+profile.cov
+
+# Go workspace and vendor files
+# Uncomment vendor/ if you do not want to commit vendored dependencies
+# vendor/
+go.work
+go.work.sum
+
+# ==========================================
+# Redis & Database Artifacts
+# ==========================================
+# Redis database dump snapshot files
+dump.rdb
+appendonlydir/
+*.aof
+
+# Local database locks or logs
+*.log
+
+# ==========================================
+# Environment Variables & Secrets
+# ==========================================
+# Contains database passwords, Redis URIs, and API keys
+.env
+.env.local
+.env.*.local
+
+# ==========================================
+# IDEs and Code Editors
+# ==========================================
+# JetBrains / GoLand
+.idea/
+
+# Visual Studio Code
+.vscode/
+*.code-workspace
+
+# OS generated files
+.DS_Store
+Thumbs.db

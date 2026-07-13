@@ -1,0 +1,1183 @@
+{
+	"openapi": "3.0.3",
+	"info": {
+		"title": "User Management API",
+		"description": "Clean-architecture user management system: auth, RBAC, sessions, admin CRUD.",
+		"version": "1.0.0"
+	},
+	"servers": [
+		{ "url": "http://localhost:8080", "description": "Local development" }
+	],
+	"components": {
+		"securitySchemes": {
+			"bearerAuth": {
+				"type": "http",
+				"scheme": "bearer",
+				"bearerFormat": "JWT"
+			}
+		},
+		"schemas": {
+			"ErrorResponse": {
+				"type": "object",
+				"properties": { "error": { "type": "string" } }
+			},
+			"RegisterRequest": {
+				"type": "object",
+				"required": ["email", "password", "first_name", "last_name"],
+				"properties": {
+					"email": { "type": "string", "format": "email" },
+					"password": { "type": "string", "minLength": 8 },
+					"first_name": { "type": "string" },
+					"last_name": { "type": "string" }
+				}
+			},
+			"RegisterResponse": {
+				"type": "object",
+				"properties": {
+					"user_id": { "type": "string" },
+					"email": { "type": "string" }
+				}
+			},
+			"LoginRequest": {
+				"type": "object",
+				"required": ["email", "password"],
+				"properties": {
+					"email": { "type": "string", "format": "email" },
+					"password": { "type": "string" }
+				}
+			},
+			"LoginResponse": {
+				"type": "object",
+				"properties": {
+					"access_token": { "type": "string" },
+					"refresh_token": { "type": "string" },
+					"user_id": { "type": "string" },
+					"email": { "type": "string" },
+					"requires_2fa": {
+						"type": "boolean",
+						"description": "If true, no tokens are issued yet — use login_challenge with POST /login/2fa"
+					},
+					"login_challenge": {
+						"type": "string",
+						"description": "Only present when requires_2fa is true"
+					}
+				}
+			},
+			"RefreshRequest": {
+				"type": "object",
+				"required": ["refresh_token"],
+				"properties": { "refresh_token": { "type": "string" } }
+			},
+			"RefreshResponse": {
+				"type": "object",
+				"properties": {
+					"access_token": { "type": "string" },
+					"refresh_token": { "type": "string" }
+				}
+			},
+			"UserProfileResponse": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"email": { "type": "string" },
+					"first_name": { "type": "string" },
+					"last_name": { "type": "string" },
+					"full_name": { "type": "string" },
+					"is_active": { "type": "boolean" },
+					"role": { "type": "string" },
+					"created_at": { "type": "string", "format": "date-time" },
+					"last_login_at": {
+						"type": "string",
+						"format": "date-time",
+						"nullable": true
+					}
+				}
+			},
+			"AdminUserDetailResponse": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"email": { "type": "string" },
+					"first_name": { "type": "string" },
+					"last_name": { "type": "string" },
+					"role": { "type": "string" },
+					"role_id": { "type": "string" },
+					"is_active": { "type": "boolean" },
+					"email_verified": { "type": "boolean" },
+					"failed_login_attempts": { "type": "integer" },
+					"is_locked": { "type": "boolean" },
+					"created_at": { "type": "string" },
+					"updated_at": { "type": "string" },
+					"last_login_at": { "type": "string", "nullable": true }
+				}
+			},
+			"CreateUserRequest": {
+				"type": "object",
+				"required": ["email", "password", "first_name", "last_name", "role_id"],
+				"properties": {
+					"email": { "type": "string" },
+					"password": { "type": "string" },
+					"first_name": { "type": "string" },
+					"last_name": { "type": "string" },
+					"role_id": { "type": "string" }
+				}
+			},
+			"UpdateUserRequest": {
+				"type": "object",
+				"description": "All fields optional — only included fields are changed. Immutable fields (id, created_at, password_hash, lockout state) are not present here and cannot be set through this endpoint.",
+				"properties": {
+					"email": { "type": "string" },
+					"first_name": { "type": "string" },
+					"last_name": { "type": "string" },
+					"role_id": { "type": "string" },
+					"is_active": { "type": "boolean" },
+					"email_verified": { "type": "boolean" }
+				}
+			},
+			"RoleResponse": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"name": { "type": "string" },
+					"description": { "type": "string" },
+					"permissions": { "type": "array", "items": { "type": "string" } },
+					"created_at": { "type": "string" },
+					"updated_at": { "type": "string" }
+				}
+			},
+			"SessionResponse": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"user_agent": { "type": "string" },
+					"ip_address": { "type": "string" },
+					"created_at": { "type": "string" },
+					"expires_at": { "type": "string" }
+				}
+			},
+			"AuditLogEntryResponse": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"actor_id": { "type": "string" },
+					"actor_email": { "type": "string" },
+					"action": { "type": "string" },
+					"target_id": { "type": "string" },
+					"target_type": { "type": "string" },
+					"details": { "type": "string" },
+					"created_at": { "type": "string" }
+				}
+			},
+			"SetupTwoFactorResponse": {
+				"type": "object",
+				"properties": {
+					"secret": {
+						"type": "string",
+						"description": "Base32 TOTP secret — also encoded in provisioning_uri as a QR code"
+					},
+					"provisioning_uri": {
+						"type": "string",
+						"description": "otpauth:// URI to render as a QR code for authenticator apps"
+					}
+				}
+			},
+			"ConfirmTwoFactorRequest": {
+				"type": "object",
+				"required": ["code"],
+				"properties": {
+					"code": {
+						"type": "string",
+						"description": "6-digit TOTP code from the authenticator app"
+					}
+				}
+			},
+			"ConfirmTwoFactorResponse": {
+				"type": "object",
+				"properties": {
+					"recovery_codes": {
+						"type": "array",
+						"items": { "type": "string" },
+						"description": "One-time recovery codes, shown ONLY on this response — save them now, they cannot be retrieved again"
+					}
+				}
+			},
+			"DisableTwoFactorRequest": {
+				"type": "object",
+				"required": ["current_password", "code"],
+				"properties": {
+					"current_password": { "type": "string" },
+					"code": { "type": "string", "description": "6-digit TOTP code" }
+				}
+			},
+			"CompleteTwoFactorLoginRequest": {
+				"type": "object",
+				"required": ["login_challenge", "code"],
+				"properties": {
+					"login_challenge": {
+						"type": "string",
+						"description": "Opaque challenge returned by POST /login when requires_2fa is true"
+					},
+					"code": {
+						"type": "string",
+						"description": "6-digit TOTP code, OR a one-time recovery code"
+					}
+				}
+			},
+			"CreateWebhookRequest": {
+				"type": "object",
+				"required": ["url", "events"],
+				"properties": {
+					"url": {
+						"type": "string",
+						"description": "HTTPS endpoint that will receive event POSTs"
+					},
+					"events": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"user.registered",
+								"user.verified",
+								"user.activated",
+								"user.deactivated",
+								"user.deleted",
+								"user.role_changed",
+								"user.logged_in",
+								"user.password_changed"
+							]
+						},
+						"description": "Which event types this subscription should receive"
+					},
+					"description": { "type": "string" }
+				}
+			},
+			"CreateWebhookResponse": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"secret": {
+						"type": "string",
+						"description": "HMAC signing secret — shown ONLY in this response, save it now. Used to verify the X-Webhook-Signature header on every delivery."
+					}
+				}
+			},
+			"UpdateWebhookRequest": {
+				"type": "object",
+				"properties": {
+					"url": { "type": "string" },
+					"events": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"enum": [
+								"user.registered",
+								"user.verified",
+								"user.activated",
+								"user.deactivated",
+								"user.deleted",
+								"user.role_changed",
+								"user.logged_in",
+								"user.password_changed"
+							]
+						}
+					},
+					"description": { "type": "string" },
+					"is_active": { "type": "boolean" }
+				}
+			},
+			"WebhookResponse": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"url": { "type": "string" },
+					"events": { "type": "array", "items": { "type": "string" } },
+					"description": { "type": "string" },
+					"is_active": { "type": "boolean" },
+					"created_at": { "type": "string" }
+				}
+			}
+		}
+	},
+	"tags": [
+		{ "name": "Auth", "description": "Registration, login, tokens" },
+		{ "name": "Profile", "description": "Self-service account management" },
+		{ "name": "Sessions", "description": "Active session management" },
+		{ "name": "Admin - Users", "description": "Admin user CRUD" },
+		{ "name": "Admin - Roles", "description": "Role management" },
+		{ "name": "Admin - Audit", "description": "Audit log" },
+		{ "name": "System", "description": "Health check" },
+		{
+			"name": "Two-Factor Auth",
+			"description": "TOTP setup, confirmation, login completion, and disable"
+		},
+		{
+			"name": "Admin - Webhooks",
+			"description": "Event subscriptions for external systems (HMAC-signed async delivery)"
+		}
+	],
+	"paths": {
+		"/health": {
+			"get": {
+				"tags": ["System"],
+				"summary": "Health check",
+				"responses": {
+					"200": { "description": "Healthy" },
+					"503": { "description": "Database unreachable" }
+				}
+			}
+		},
+		"/register": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Register a new user",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/RegisterRequest" }
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/RegisterResponse" }
+							}
+						}
+					},
+					"400": {
+						"description": "Validation error",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/ErrorResponse" }
+							}
+						}
+					},
+					"409": { "description": "Email already registered" }
+				}
+			}
+		},
+		"/login": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Log in",
+				"description": "Rate limited: 10 attempts per 5 minutes per IP. Blocked for 15 minutes after 5 failed attempts for the same account. If the account has 2FA enabled, returns requires_2fa: true and a login_challenge instead of tokens — complete the login via POST /login/2fa.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/LoginRequest" }
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/LoginResponse" }
+							}
+						}
+					},
+					"401": { "description": "Invalid credentials" },
+					"403": { "description": "Email not verified / account inactive" },
+					"423": { "description": "Account locked" },
+					"429": { "description": "Too many attempts" }
+				}
+			}
+		},
+		"/refresh": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Refresh access token (rotates the refresh token)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/RefreshRequest" }
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/RefreshResponse" }
+							}
+						}
+					},
+					"401": { "description": "Invalid or expired refresh token" }
+				}
+			}
+		},
+		"/logout": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Log out (revokes one refresh token)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/RefreshRequest" }
+						}
+					}
+				},
+				"responses": { "200": { "description": "OK" } }
+			}
+		},
+		"/verify-email": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Confirm email verification",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": { "token": { "type": "string" } }
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": { "description": "Verified" },
+					"401": { "description": "Invalid/expired token" }
+				}
+			}
+		},
+		"/resend-verification": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Resend verification email",
+				"description": "Rate limited: 3 per 5 minutes per IP. Always returns a generic success message regardless of whether the email exists.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": { "email": { "type": "string" } }
+							}
+						}
+					}
+				},
+				"responses": { "200": { "description": "OK" } }
+			}
+		},
+		"/password-reset/request": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Request a password reset email",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": { "email": { "type": "string" } }
+							}
+						}
+					}
+				},
+				"responses": { "200": { "description": "OK" } }
+			}
+		},
+		"/password-reset/confirm": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Confirm a password reset",
+				"description": "Revokes all existing sessions for the account on success.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"token": { "type": "string" },
+									"new_password": { "type": "string" }
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": { "description": "OK" },
+					"401": { "description": "Invalid/expired token" }
+				}
+			}
+		},
+		"/2fa/setup": {
+			"post": {
+				"tags": ["Two-Factor Auth"],
+				"summary": "Begin 2FA setup — generates a pending secret",
+				"description": "Does NOT enable 2FA yet. The secret is stored but inactive until confirmed via POST /2fa/confirm with a valid code.",
+				"security": [{ "bearerAuth": [] }],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SetupTwoFactorResponse"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "2FA already enabled",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/ErrorResponse" }
+							}
+						}
+					}
+				}
+			}
+		},
+		"/2fa/confirm": {
+			"post": {
+				"tags": ["Two-Factor Auth"],
+				"summary": "Confirm setup with a code — activates 2FA and returns recovery codes",
+				"security": [{ "bearerAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmTwoFactorRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "2FA enabled — SAVE these recovery codes, shown only once",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ConfirmTwoFactorResponse"
+								}
+							}
+						}
+					},
+					"401": { "description": "Invalid code" },
+					"409": { "description": "Already enabled, or no setup in progress" }
+				}
+			}
+		},
+		"/2fa/disable": {
+			"post": {
+				"tags": ["Two-Factor Auth"],
+				"summary": "Disable 2FA",
+				"description": "Requires BOTH current password and a valid TOTP code — a stolen session alone is not sufficient to disable this.",
+				"security": [{ "bearerAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DisableTwoFactorRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": { "description": "OK" },
+					"401": { "description": "Wrong password or invalid code" },
+					"409": { "description": "2FA not enabled" }
+				}
+			}
+		},
+		"/login/2fa": {
+			"post": {
+				"tags": ["Two-Factor Auth"],
+				"summary": "Complete a login that required 2FA",
+				"description": "Called after POST /login returns requires_2fa: true. Accepts a TOTP code or a one-time recovery code. NOT behind bearer auth — the login_challenge itself is the proof of identity at this step.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CompleteTwoFactorLoginRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK — real tokens issued",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/LoginResponse" }
+							}
+						}
+					},
+					"401": { "description": "Invalid code or invalid/expired challenge" }
+				}
+			}
+		},
+		"/setup/admin": {
+			"post": {
+				"tags": ["Auth"],
+				"summary": "Bootstrap the first admin (one-time, requires SETUP_TOKEN)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"email": { "type": "string" },
+									"password": { "type": "string" },
+									"first_name": { "type": "string" },
+									"last_name": { "type": "string" },
+									"setup_token": { "type": "string" }
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": { "description": "Created" },
+					"401": { "description": "Invalid setup token" },
+					"403": { "description": "Setup already completed" }
+				}
+			}
+		},
+		"/profile": {
+			"get": {
+				"tags": ["Profile"],
+				"summary": "Get my profile",
+				"security": [{ "bearerAuth": [] }],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/UserProfileResponse" }
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": ["Profile"],
+				"summary": "Update my name",
+				"security": [{ "bearerAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"first_name": { "type": "string" },
+									"last_name": { "type": "string" }
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/UserProfileResponse" }
+							}
+						}
+					}
+				}
+			}
+		},
+		"/change-password": {
+			"post": {
+				"tags": ["Profile"],
+				"summary": "Change my password",
+				"description": "Requires current password. Revokes all existing sessions on success.",
+				"security": [{ "bearerAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"current_password": { "type": "string" },
+									"new_password": { "type": "string" }
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": { "description": "OK" },
+					"401": { "description": "Wrong current password" }
+				}
+			}
+		},
+		"/sessions": {
+			"get": {
+				"tags": ["Sessions"],
+				"summary": "List my active sessions",
+				"security": [{ "bearerAuth": [] }],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": { "$ref": "#/components/schemas/SessionResponse" }
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/sessions/{id}": {
+			"delete": {
+				"tags": ["Sessions"],
+				"summary": "Revoke one of my sessions",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"responses": {
+					"200": { "description": "OK" },
+					"401": { "description": "Not your session / not found" }
+				}
+			}
+		},
+		"/admin/users": {
+			"get": {
+				"tags": ["Admin - Users"],
+				"summary": "List users (paginated)",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": { "type": "integer", "default": 20 }
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"schema": { "type": "integer", "default": 0 }
+					}
+				],
+				"responses": {
+					"200": { "description": "OK" },
+					"403": { "description": "Missing users:write permission" }
+				}
+			},
+			"post": {
+				"tags": ["Admin - Users"],
+				"summary": "Create a user",
+				"security": [{ "bearerAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/CreateUserRequest" }
+						}
+					}
+				},
+				"responses": { "201": { "description": "Created" } }
+			}
+		},
+		"/admin/users/{id}": {
+			"get": {
+				"tags": ["Admin - Users"],
+				"summary": "Get one user's full detail",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminUserDetailResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": ["Admin - Users"],
+				"summary": "Update user fields (partial)",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/UpdateUserRequest" }
+						}
+					}
+				},
+				"responses": { "200": { "description": "OK" } }
+			},
+			"delete": {
+				"tags": ["Admin - Users"],
+				"summary": "Delete a user",
+				"description": "Requires users:delete permission. Cannot delete your own account.",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"responses": {
+					"200": { "description": "OK" },
+					"403": { "description": "Cannot delete self, or missing permission" }
+				}
+			}
+		},
+		"/admin/users/{id}/activate": {
+			"post": {
+				"tags": ["Admin - Users"],
+				"summary": "Activate a user",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"responses": { "200": { "description": "OK" } }
+			}
+		},
+		"/admin/users/{id}/deactivate": {
+			"post": {
+				"tags": ["Admin - Users"],
+				"summary": "Deactivate a user",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"responses": { "200": { "description": "OK" } }
+			}
+		},
+		"/admin/users/{id}/role": {
+			"put": {
+				"tags": ["Admin - Users"],
+				"summary": "Change a user's role",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": { "role_id": { "type": "string" } }
+							}
+						}
+					}
+				},
+				"responses": { "200": { "description": "OK" } }
+			}
+		},
+		"/admin/roles": {
+			"get": {
+				"tags": ["Admin - Roles"],
+				"summary": "List roles",
+				"security": [{ "bearerAuth": [] }],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": { "$ref": "#/components/schemas/RoleResponse" }
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": ["Admin - Roles"],
+				"summary": "Create a role",
+				"security": [{ "bearerAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"id": { "type": "string" },
+									"name": { "type": "string" },
+									"description": { "type": "string" },
+									"permissions": {
+										"type": "array",
+										"items": { "type": "string" }
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": { "201": { "description": "Created" } }
+			}
+		},
+		"/admin/roles/{id}": {
+			"put": {
+				"tags": ["Admin - Roles"],
+				"summary": "Update a role (not admin/user — protected)",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"type": "object",
+								"properties": {
+									"description": { "type": "string" },
+									"permissions": {
+										"type": "array",
+										"items": { "type": "string" }
+									}
+								}
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": { "description": "OK" },
+					"403": { "description": "Protected role" }
+				}
+			},
+			"delete": {
+				"tags": ["Admin - Roles"],
+				"summary": "Delete a role (blocked if in use or protected)",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"responses": {
+					"200": { "description": "OK" },
+					"403": { "description": "Protected role or still assigned to users" }
+				}
+			}
+		},
+		"/admin/audit-logs": {
+			"get": {
+				"tags": ["Admin - Audit"],
+				"summary": "List audit log entries",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": { "type": "integer", "default": 50 }
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"schema": { "type": "integer", "default": 0 }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/AuditLogEntryResponse"
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/webhooks": {
+			"get": {
+				"tags": ["Admin - Webhooks"],
+				"summary": "List webhook subscriptions",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "limit",
+						"in": "query",
+						"schema": { "type": "integer", "default": 20 }
+					},
+					{
+						"name": "offset",
+						"in": "query",
+						"schema": { "type": "integer", "default": 0 }
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"data": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/WebhookResponse"
+											}
+										},
+										"total": { "type": "integer" },
+										"limit": { "type": "integer" },
+										"offset": { "type": "integer" }
+									}
+								}
+							}
+						}
+					},
+					"403": { "description": "Missing webhooks:manage permission" }
+				}
+			},
+			"post": {
+				"tags": ["Admin - Webhooks"],
+				"summary": "Create a webhook subscription",
+				"description": "Returns a signing secret ONCE — it is never retrievable again. Deliveries POST to the given URL with a JSON body and an X-Webhook-Signature: sha256=<hmac> header, computed over the exact raw request body using this secret.",
+				"security": [{ "bearerAuth": [] }],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/CreateWebhookRequest" }
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreateWebhookResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid URL or event type",
+						"content": {
+							"application/json": {
+								"schema": { "$ref": "#/components/schemas/ErrorResponse" }
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/webhooks/{id}": {
+			"put": {
+				"tags": ["Admin - Webhooks"],
+				"summary": "Update a webhook subscription",
+				"description": "Update the URL, subscribed events, description, or active status. The signing secret cannot be changed or retrieved here — delete and recreate the subscription to rotate it.",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": { "$ref": "#/components/schemas/UpdateWebhookRequest" }
+						}
+					}
+				},
+				"responses": {
+					"200": { "description": "OK" },
+					"400": { "description": "Invalid URL or event type" },
+					"404": { "description": "Webhook not found" }
+				}
+			},
+			"delete": {
+				"tags": ["Admin - Webhooks"],
+				"summary": "Delete a webhook subscription",
+				"description": "Also removes its delivery history via cascade.",
+				"security": [{ "bearerAuth": [] }],
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"required": true,
+						"schema": { "type": "string" }
+					}
+				],
+				"responses": {
+					"200": { "description": "OK" },
+					"404": { "description": "Webhook not found" }
+				}
+			}
+		}
+	}
+}

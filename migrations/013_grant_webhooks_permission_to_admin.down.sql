@@ -1,0 +1,1 @@
+UPDATE roles SET permissions = array_remove(permissions, 'webhooks:manage') WHERE id = 'admin';
